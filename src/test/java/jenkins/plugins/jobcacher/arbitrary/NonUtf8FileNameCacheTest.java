@@ -99,9 +99,17 @@ class NonUtf8FileNameCacheTest {
         ProcessBuilder processBuilder = new ProcessBuilder(command).redirectErrorStream(true);
         processBuilder.environment().keySet().removeIf(key -> key.equals("LANG") || key.startsWith("LC_"));
         processBuilder.environment().put("LC_ALL", "C");
+        // Capture the output in a file so that the timeout below is enforced even if the child JVM hangs.
+        Path outputFile = Files.createTempFile(tempDir, "child-", ".log");
+        processBuilder.redirectOutput(outputFile.toFile());
         Process process = processBuilder.start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertThat(output, process.waitFor(2, TimeUnit.MINUTES), is(true));
+        boolean finished = process.waitFor(2, TimeUnit.MINUTES);
+        if (!finished) {
+            process.destroyForcibly();
+            process.waitFor(10, TimeUnit.SECONDS);
+        }
+        String output = Files.readString(outputFile, StandardCharsets.UTF_8);
+        assertThat(output, finished, is(true));
 
         assumeFalse(output.contains(Child.UTF8_JNU_ENCODING), "LC_ALL=C does not change the file name encoding here");
         return new ChildResult(process.exitValue(), output);

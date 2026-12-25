@@ -69,7 +69,9 @@ class SymlinkSafeDirScanner extends DirScanner {
             }
         }
 
-        Path baseDir = dir.toPath();
+        // Resolve the scan root so that a cache path which is itself a symlink to a directory is scanned like the
+        // directory it points to (as the Ant based scanner did). Symlinks below the root are still not followed.
+        Path baseDir = dir.toPath().toRealPath();
         List<String> skippedFiles = new ArrayList<>();
         Files.walkFileTree(baseDir, new SimpleFileVisitor<>() {
             @Override
@@ -78,8 +80,7 @@ class SymlinkSafeDirScanner extends DirScanner {
                     return FileVisitResult.CONTINUE;
                 }
                 String relativePath = baseDir.relativize(directory).toString();
-                if (!couldHoldIncluded(relativePath, includePatterns)
-                        || contentsExcluded(relativePath, excludePatterns)) {
+                if (isPruned(relativePath, includePatterns, excludePatterns)) {
                     return FileVisitResult.SKIP_SUBTREE;
                 }
                 if (!isAccessibleByName(directory)) {
@@ -105,6 +106,19 @@ class SymlinkSafeDirScanner extends DirScanner {
                 }
                 scanSingle(file.toFile(), relativePath, visitor);
                 return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
+                // A directory is opened before preVisitDirectory is called, so an unreadable directory reaches this
+                // method before it can be pruned. Ignore the failure if the directory would have been pruned anyway.
+                if (!file.equals(baseDir) && file.startsWith(baseDir)) {
+                    String relativePath = baseDir.relativize(file).toString();
+                    if (isPruned(relativePath, includePatterns, excludePatterns)) {
+                        return FileVisitResult.CONTINUE;
+                    }
+                }
+                return super.visitFileFailed(file, exc);
             }
         });
 
@@ -164,6 +178,14 @@ class SymlinkSafeDirScanner extends DirScanner {
             }
         }
         return true;
+    }
+
+    /**
+     * Whether a directory can be skipped without looking at its contents, because none of the files below it
+     * could be included or because all of them are excluded.
+     */
+    private static boolean isPruned(String relativeDir, String[] includePatterns, List<String> excludePatterns) {
+        return !couldHoldIncluded(relativeDir, includePatterns) || contentsExcluded(relativeDir, excludePatterns);
     }
 
     /**
