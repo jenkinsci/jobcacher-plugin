@@ -85,6 +85,7 @@ public class ArbitraryFileCache extends Cache {
     private String cacheValidityDecidingFile;
     private CompressionMethod compressionMethod = CompressionMethod.TARGZ;
     private String cacheName;
+    private boolean quiet;
 
     @DataBoundConstructor
     public ArbitraryFileCache(String path, String includes, String excludes) {
@@ -157,6 +158,15 @@ public class ArbitraryFileCache extends Cache {
         this.cacheName = cacheName;
     }
 
+    @DataBoundSetter
+    public void setQuiet(boolean quiet) {
+        this.quiet = quiet;
+    }
+
+    public boolean getQuiet() {
+        return quiet;
+    }
+
     private String getSkipCacheTriggerFileHashFileName() {
         return createCacheBaseName() + CACHE_VALIDITY_DECIDING_FILE_HASH_FILE_EXTENSION;
     }
@@ -222,14 +232,18 @@ public class ArbitraryFileCache extends Cache {
     private ExistingCache resolveExistingValidCache(
             ObjectPath cachesRoot, ObjectPath fallbackCachesRoot, FilePath workspace, TaskListener listener)
             throws IOException, InterruptedException {
-        logMessage("Searching cache in job specific caches...", listener);
+        if (!quiet) {
+            logMessage("Searching cache in job specific caches...", listener);
+        }
         ExistingCache cache = resolveExistingValidCache(cachesRoot, workspace, listener);
         if (cache != null) {
             logMessage("Found cache in job specific caches", listener);
             return cache;
         }
 
-        logMessage("Searching cache in default caches...", listener);
+        if (!quiet) {
+            logMessage("Searching cache in default caches...", listener);
+        }
         cache = resolveExistingValidCache(fallbackCachesRoot, workspace, listener);
         if (cache != null) {
             logMessage("Found cache in default caches", listener);

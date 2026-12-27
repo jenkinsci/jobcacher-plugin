@@ -46,6 +46,35 @@ class ArbitraryFileCachePipelineTest {
 
     @Test
     @WithTimeout(600)
+    void testQuietCacheSearch() throws Exception {
+        WorkflowJob project = createTestProject(
+                "arbitraryFileCache(path: 'test-path', cacheValidityDecidingFile: 'cacheValidityDecidingFile.txt', quiet: true)");
+
+        WorkflowRun run1 = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+        assertThat(
+                run1.getLog(),
+                allOf(
+                        not(containsString("Searching cache in job specific caches")),
+                        not(containsString("Searching cache in default caches")),
+                        containsString("Skip restoring cache as no up-to-date cache exists"),
+                        containsString("Creating cache...")));
+
+        deleteCachedDirectoryInWorkspace(project);
+
+        WorkflowRun run2 = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+        assertThat(
+                run2.getLog(),
+                allOf(
+                        not(containsString("Searching cache in job specific caches")),
+                        not(containsString("Searching cache in default caches")),
+                        containsString("Found cache in job specific caches"),
+                        containsString("Cache restored in "),
+                        containsString("expected output from test file"),
+                        containsString("Skip cache creation as the cache is up-to-date")));
+    }
+
+    @Test
+    @WithTimeout(600)
     void testDefaultBranchCaching() throws Exception {
         WorkflowMultiBranchProject multiBranchProject = jenkins.createProject(WorkflowMultiBranchProject.class);
 
