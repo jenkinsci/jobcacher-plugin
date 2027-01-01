@@ -39,6 +39,7 @@ class ArbitraryFileCacheWrapperTest {
         cache.setCompressionMethod(CompressionMethod.TARGZ);
         cache.setUseDefaultExcludes(false);
         cache.setCacheName("cacheName");
+        cache.setQuiet(true);
 
         CacheWrapper cacheWrapper = new CacheWrapper(Collections.singletonList(cache));
         cacheWrapper.setMaxCacheSize(999L);

@@ -85,6 +85,7 @@ public class ArbitraryFileCache extends Cache {
     private String cacheValidityDecidingFile;
     private CompressionMethod compressionMethod = CompressionMethod.TARGZ;
     private String cacheName;
+    private boolean quiet;
 
     @DataBoundConstructor
     public ArbitraryFileCache(String path, String includes, String excludes) {
@@ -155,6 +156,15 @@ public class ArbitraryFileCache extends Cache {
     @DataBoundSetter
     public void setCacheName(String cacheName) {
         this.cacheName = cacheName;
+    }
+
+    @DataBoundSetter
+    public void setQuiet(boolean quiet) {
+        this.quiet = quiet;
+    }
+
+    public boolean getQuiet() {
+        return quiet;
     }
 
     private String getSkipCacheTriggerFileHashFileName() {
@@ -251,7 +261,7 @@ public class ArbitraryFileCache extends Cache {
         }
 
         if (!isOneCacheValidityDecidingFilePresent(workspace)) {
-            logMessage(
+            logDiagnostic(
                     "cacheValidityDecidingFile configured, but file(s) not present in workspace - considering cache anyway",
                     listener);
             return existingCache;
@@ -447,9 +457,9 @@ public class ArbitraryFileCache extends Cache {
                 throws IOException, InterruptedException {
             FilePath resolvedPath = workspace.child(expandedPath);
             if (!resolvedPath.exists()) {
-                logMessage("Cannot create cache as the path does not exist", listener);
+                logDiagnostic("Cannot create cache as the path does not exist", listener);
                 if (isPathOutsideWorkspace(resolvedPath, workspace) && isMaybeInsideDockerContainer(workspace)) {
-                    logMessage(
+                    logDiagnostic(
                             "Note that paths outside the workspace while using the Docker Pipeline plugin are not supported",
                             listener);
                 }
@@ -529,11 +539,17 @@ public class ArbitraryFileCache extends Cache {
     }
 
     private void logMessage(String message, Exception exception, TaskListener listener) {
-        logMessage(message, listener);
+        logDiagnostic(message, listener);
         exception.printStackTrace(listener.getLogger());
     }
 
     private void logMessage(String message, TaskListener listener) {
+        if (!quiet) {
+            logDiagnostic(message, listener);
+        }
+    }
+
+    private void logDiagnostic(String message, TaskListener listener) {
         String cacheIdentifier = path;
         if (getCacheName() != null) {
             cacheIdentifier += " (" + getCacheName() + ")";

@@ -59,6 +59,7 @@ The following cache configuration options apply to all supported job types.
 | `excludes`                  | no        |               | The pattern to match files that should be excluded from caching.                                                                                                                                                           |
 | `useDefaultExcludes`        | no        | `true`        | Whether to use default excludes (see [DirectoryScanner.java#L170](https://github.com/apache/ant/blob/eeacf501dd15327cd300ecd518284e68bb5af4a4/src/main/org/apache/tools/ant/DirectoryScanner.java#L170) for more details). |
 | `cacheValidityDecidingFile` | no        |               | The workspace-relative path to one or multiple files which should be used to determine whether the cache is up-to-date or not. Only up-to-date caches will be restored and only outdated caches will be created.           |
+| `quiet`                      | no        | `false`       | Suppress routine messages for this cache (search, restore, save and status). Warnings and failure diagnostics are still logged. |
 | `compressionMethod`         | yes       | `TARGZ`       | The compression method (`ZIP`, `TARGZ`, `TARGZ_BEST_SPEED`, `TAR_ZSTD`, `TAR`) to use. Some are without compression. **Note that method `NONE` is not supported anymore and is now treated as `TARGZ`.**                   |
 
 ### Fine-tuning cache validity
