@@ -232,18 +232,14 @@ public class ArbitraryFileCache extends Cache {
     private ExistingCache resolveExistingValidCache(
             ObjectPath cachesRoot, ObjectPath fallbackCachesRoot, FilePath workspace, TaskListener listener)
             throws IOException, InterruptedException {
-        if (!quiet) {
-            logMessage("Searching cache in job specific caches...", listener);
-        }
+        logMessage("Searching cache in job specific caches...", listener);
         ExistingCache cache = resolveExistingValidCache(cachesRoot, workspace, listener);
         if (cache != null) {
             logMessage("Found cache in job specific caches", listener);
             return cache;
         }
 
-        if (!quiet) {
-            logMessage("Searching cache in default caches...", listener);
-        }
+        logMessage("Searching cache in default caches...", listener);
         cache = resolveExistingValidCache(fallbackCachesRoot, workspace, listener);
         if (cache != null) {
             logMessage("Found cache in default caches", listener);
@@ -265,7 +261,7 @@ public class ArbitraryFileCache extends Cache {
         }
 
         if (!isOneCacheValidityDecidingFilePresent(workspace)) {
-            logMessage(
+            logDiagnostic(
                     "cacheValidityDecidingFile configured, but file(s) not present in workspace - considering cache anyway",
                     listener);
             return existingCache;
@@ -461,9 +457,9 @@ public class ArbitraryFileCache extends Cache {
                 throws IOException, InterruptedException {
             FilePath resolvedPath = workspace.child(expandedPath);
             if (!resolvedPath.exists()) {
-                logMessage("Cannot create cache as the path does not exist", listener);
+                logDiagnostic("Cannot create cache as the path does not exist", listener);
                 if (isPathOutsideWorkspace(resolvedPath, workspace) && isMaybeInsideDockerContainer(workspace)) {
-                    logMessage(
+                    logDiagnostic(
                             "Note that paths outside the workspace while using the Docker Pipeline plugin are not supported",
                             listener);
                 }
@@ -543,11 +539,17 @@ public class ArbitraryFileCache extends Cache {
     }
 
     private void logMessage(String message, Exception exception, TaskListener listener) {
-        logMessage(message, listener);
+        logDiagnostic(message, listener);
         exception.printStackTrace(listener.getLogger());
     }
 
     private void logMessage(String message, TaskListener listener) {
+        if (!quiet) {
+            logDiagnostic(message, listener);
+        }
+    }
+
+    private void logDiagnostic(String message, TaskListener listener) {
         String cacheIdentifier = path;
         if (getCacheName() != null) {
             cacheIdentifier += " (" + getCacheName() + ")";

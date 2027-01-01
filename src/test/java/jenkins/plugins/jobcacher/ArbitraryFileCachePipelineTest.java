@@ -15,6 +15,8 @@ import java.util.Collections;
 import java.util.List;
 import jenkins.branch.Branch;
 import jenkins.branch.BranchSource;
+import jenkins.plugins.itemstorage.GlobalItemStorage;
+import jenkins.plugins.itemstorage.ObjectPath;
 import jenkins.scm.impl.mock.MockSCMHead;
 import jenkins.scm.impl.mock.MockSCMSource;
 import org.apache.commons.lang3.StringUtils;
@@ -46,31 +48,98 @@ class ArbitraryFileCachePipelineTest {
 
     @Test
     @WithTimeout(600)
-    void testQuietCacheSearch() throws Exception {
+    void testQuietCache() throws Exception {
         WorkflowJob project = createTestProject(
                 "arbitraryFileCache(path: 'test-path', cacheValidityDecidingFile: 'cacheValidityDecidingFile.txt', quiet: true)");
 
         WorkflowRun run1 = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
         assertThat(
                 run1.getLog(),
-                allOf(
-                        not(containsString("Searching cache in job specific caches")),
-                        not(containsString("Searching cache in default caches")),
-                        containsString("Skip restoring cache as no up-to-date cache exists"),
-                        containsString("Creating cache...")));
+                allOf(not(containsString("[Cache for ")), not(containsString("expected output from test file"))));
 
         deleteCachedDirectoryInWorkspace(project);
 
         WorkflowRun run2 = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
         assertThat(
                 run2.getLog(),
+                allOf(not(containsString("[Cache for ")), containsString("expected output from test file")));
+
+        deleteCachedDirectoryInWorkspace(project);
+        setProjectDefinition(
+                project,
+                "arbitraryFileCache(path: 'test-path', cacheValidityDecidingFile: 'cacheValidityDecidingFile.txt', quiet: true)",
+                StringUtils.reverse(DEFAULT_CACHE_VALIDITY_DECIDING_FILE_CONTENT));
+
+        WorkflowRun run3 = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+        assertThat(
+                run3.getLog(),
+                allOf(not(containsString("[Cache for ")), not(containsString("expected output from test file"))));
+    }
+
+    @Test
+    @WithTimeout(600)
+    void testQuietCacheRestoreFailure() throws Exception {
+        WorkflowJob project = createTestProject("arbitraryFileCache(path: 'test-path', quiet: true)");
+        jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+
+        ObjectPath archive = CacheManager.getCachePath(GlobalItemStorage.get().getStorage(), project)
+                .child(Cache.deriveCachePath("test-path") + ".tgz");
+        assertThat(archive.exists(), is(true));
+        FilePath corrupt = new FilePath(jenkins.jenkins.getRootDir()).child("corrupt-cache");
+        corrupt.write("not a gzip archive", "UTF-8");
+        archive.copyFrom(corrupt);
+        deleteCachedDirectoryInWorkspace(project);
+
+        WorkflowRun run2 = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+        assertThat(
+                run2.getLog(),
                 allOf(
-                        not(containsString("Searching cache in job specific caches")),
-                        not(containsString("Searching cache in default caches")),
-                        containsString("Found cache in job specific caches"),
-                        containsString("Cache restored in "),
-                        containsString("expected output from test file"),
-                        containsString("Skip cache creation as the cache is up-to-date")));
+                        containsString("Failed to restore cache, cleaning up test-path..."),
+                        containsString("java.io.IOException"),
+                        not(containsString("Searching cache")),
+                        not(containsString("Creating cache...")),
+                        not(containsString("expected output from test file"))));
+
+        deleteCachedDirectoryInWorkspace(project);
+        WorkflowRun run3 = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+        assertThat(
+                run3.getLog(),
+                allOf(not(containsString("[Cache for ")), containsString("expected output from test file")));
+    }
+
+    @Test
+    @WithTimeout(600)
+    void testQuietCacheRetainsWarnings() throws Exception {
+        WorkflowJob project =
+                createTestProject("arbitraryFileCache(path: 'test-path', quiet: true, compressionMethod: 'ZIP')");
+        WorkflowRun run = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+        assertThat(
+                run.getLog(),
+                allOf(
+                        not(containsString("[Cache for ")),
+                        containsString("WARNING: Compression method ZIP is deprecated")));
+    }
+
+    @Test
+    @WithTimeout(600)
+    void testQuietCacheRetainsMissingPathDiagnostic() throws Exception {
+        WorkflowJob project = jenkins.createProject(WorkflowJob.class);
+        project.setDefinition(new CpsFlowDefinition("""
+                node {
+                  cache(maxCacheSize: 100, caches: [arbitraryFileCache(path: 'missing-path', quiet: true)]) {
+                    echo 'Build body executed'
+                  }
+                }
+                """, true));
+
+        WorkflowRun run = jenkins.assertBuildStatus(Result.SUCCESS, project.scheduleBuild2(0));
+        assertThat(
+                run.getLog(),
+                allOf(
+                        containsString("Cannot create cache as the path does not exist"),
+                        containsString("Build body executed"),
+                        not(containsString("Searching cache")),
+                        not(containsString("Skip restoring cache"))));
     }
 
     @Test
